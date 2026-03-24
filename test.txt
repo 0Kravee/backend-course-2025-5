@@ -1,0 +1,29 @@
+# Test commands for the caching proxy server
+# Start the server first:
+# node index.js --host localhost --port 8080 --cache ./cache
+
+# ──────────────────────────────────────────────
+# GET — retrieve image from cache (or fetch from http.cat)
+curl -v http://localhost:8080/200 --output 200.jpg
+
+# GET — another status code
+curl -v http://localhost:8080/404 --output 404.jpg
+
+# GET — status code not found on http.cat (expect 404)
+curl -v http://localhost:8080/999
+
+# ──────────────────────────────────────────────
+# PUT — upload/replace an image in cache
+curl -v -X PUT --data-binary @200.jpg http://localhost:8080/200
+
+# ──────────────────────────────────────────────
+# DELETE — remove image from cache
+curl -v -X DELETE http://localhost:8080/200
+
+# GET after DELETE — should re-fetch from http.cat
+curl -v http://localhost:8080/200 --output 200_refetched.jpg
+
+# ──────────────────────────────────────────────
+# Unsupported method — expect 405 Method Not Allowed
+curl -v -X POST http://localhost:8080/200
+curl -v -X PATCH http://localhost:8080/200
