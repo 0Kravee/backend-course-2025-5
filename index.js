@@ -1,5 +1,6 @@
 const http = require('node:http');
 const fs = require('node:fs');
+const path = require('node:path');
 const { program } = require('commander');
 
 program
@@ -20,9 +21,61 @@ if (!fs.existsSync(CACHE_DIR)) {
   console.log('Cache directory created: ' + CACHE_DIR);
 }
 
-const server = http.createServer((req, res) => {
-  res.writeHead(200);
-  res.end('Proxy server is running');
+function getCacheFilePath(code) {
+  return path.join(CACHE_DIR, code + '.jpg');
+}
+
+const server = http.createServer(async (req, res) => {
+  const code = req.url.replace('/', '').split('?')[0];
+
+  if (!code) {
+    res.writeHead(400);
+    res.end('Bad Request: no status code provided');
+    return;
+  }
+
+  const cacheFile = getCacheFilePath(code);
+  const method = req.method;
+
+  if (method === 'GET') {
+    try {
+      const data = await fs.promises.readFile(cacheFile);
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      res.end(data);
+    } catch (err) {
+      res.writeHead(404);
+      res.end('Not Found');
+    }
+
+  } else if (method === 'PUT') {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', async () => {
+      const body = Buffer.concat(chunks);
+      try {
+        await fs.promises.writeFile(cacheFile, body);
+        res.writeHead(201, { 'Content-Type': 'image/jpeg' });
+        res.end('Created');
+      } catch (err) {
+        res.writeHead(500);
+        res.end('Internal Server Error');
+      }
+    });
+
+  } else if (method === 'DELETE') {
+    try {
+      await fs.promises.unlink(cacheFile);
+      res.writeHead(200);
+      res.end('OK');
+    } catch (err) {
+      res.writeHead(404);
+      res.end('Not Found');
+    }
+
+  } else {
+    res.writeHead(405);
+    res.end('Method Not Allowed');
+  }
 });
 
 server.listen(PORT, HOST, () => {
