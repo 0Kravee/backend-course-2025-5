@@ -2,6 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { program } = require('commander');
+const superagent = require('superagent');
 
 program
   .requiredOption('-h, --host <host>', 'server host address')
@@ -38,13 +39,30 @@ const server = http.createServer(async (req, res) => {
   const method = req.method;
 
   if (method === 'GET') {
+    // Try to read from cache first
     try {
       const data = await fs.promises.readFile(cacheFile);
       res.writeHead(200, { 'Content-Type': 'image/jpeg' });
       res.end(data);
     } catch (err) {
-      res.writeHead(404);
-      res.end('Not Found');
+      // Not in cache — fetch from http.cat
+      try {
+        const response = await superagent
+          .get('https://http.cat/' + code)
+          .buffer(true)
+          .parse(superagent.parse['application/octet-stream']);
+
+        const imageBuffer = response.body;
+
+        // Save to cache for future requests
+        await fs.promises.writeFile(cacheFile, imageBuffer);
+
+        res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+        res.end(imageBuffer);
+      } catch (fetchErr) {
+        res.writeHead(404);
+        res.end('Not Found');
+      }
     }
 
   } else if (method === 'PUT') {
